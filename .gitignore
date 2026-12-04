@@ -1,0 +1,32 @@
+# Isolated Python environments
+.venv/
+.aloha-venv/
+venv/
+
+# Python and notebook caches
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.cache/
+
+# Local secrets and credentials
+.env
+.env.*
+!.env.example
+credentials.json
+token.json
+*.pem
+*.key
+
+# Generated outputs; preserve the workshop demonstration archive
+outputs/
+data/*
+!data/.gitkeep
+!data/franka_pickplace_demos.npz
+
+# Runtime MuJoCo files and vendored upstream Git metadata
+third_party/mujoco_menagerie/.git/
+third_party/mujoco_menagerie/franka_emika_panda/*_runtime.xml

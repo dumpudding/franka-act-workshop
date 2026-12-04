@@ -1,0 +1,5 @@
+# Workshop simulation and demonstration recording; Python 3.10–3.12 recommended.
+mujoco==3.3.7
+numpy==2.2.6
+Pillow==11.2.1
+glfw==2.9.0
