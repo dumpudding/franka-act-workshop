@@ -44,7 +44,7 @@ python scripts/launch_sim.py --record data/manual_episode.npz
 
 Press **T** to start recording, then use **1–7**, **Up/Down**, and **G** to control the arm and gripper. Press **T** again to stop and save. **R** is ignored during an active recording; stop and save before resetting. The saved file has the same schema as the bundled archive: overhead RGB images `(128, 128, 3)`, 8D states, the actual 8D joint/gripper targets commanded by the participant, timestamps at 10 Hz, and episode ID 0. It is ready for the upload cell in the Franka Colab notebook. Recording requires the interactive viewer; the command refuses to overwrite an existing output file. Record for at least 0.1 seconds to capture two or more frames.
 
-In Colab, open [`notebooks/franka_act_colab.ipynb`](notebooks/franka_act_colab.ipynb) and upload `data/manual_episode.npz` in place of the bundled dataset when prompted. Manual data complements the prerecorded scripted demonstrations; no manual recording is needed to follow the main workshop workflow.
+In Colab, open [`notebooks/franka_act_colab.ipynb`](notebooks/franka_act_colab.ipynb), change `USE_MANUAL_DATA_UPLOAD` to `True` in the dataset cell, then upload `data/manual_episode.npz`. The notebook accepts a schema-compatible single episode, but a single demonstration is only for showing conversion and training; use the bundled 50-episode archive for a stronger training run. No manual recording is needed for the main workshop workflow.
 
 For a quick physics/reset check without a window:
 
