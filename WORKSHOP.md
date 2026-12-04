@@ -36,6 +36,16 @@ Keyboard controls: press `1`–`7` to select a Panda joint, use **Up/Down** to m
 python scripts/launch_sim.py --demo
 ```
 
+To record one manually controlled episode, choose a new output path and run:
+
+```powershell
+python scripts/launch_sim.py --record data/manual_episode.npz
+```
+
+Press **T** to start recording, then use **1–7**, **Up/Down**, and **G** to control the arm and gripper. Press **T** again to stop and save. **R** is ignored during an active recording; stop and save before resetting. The saved file has the same schema as the bundled archive: overhead RGB images `(128, 128, 3)`, 8D states, the actual 8D joint/gripper targets commanded by the participant, timestamps at 10 Hz, and episode ID 0. It is ready for the upload cell in the Franka Colab notebook. Recording requires the interactive viewer; the command refuses to overwrite an existing output file. Record for at least 0.1 seconds to capture two or more frames.
+
+In Colab, open [`notebooks/franka_act_colab.ipynb`](notebooks/franka_act_colab.ipynb) and upload `data/manual_episode.npz` in place of the bundled dataset when prompted. Manual data complements the prerecorded scripted demonstrations; no manual recording is needed to follow the main workshop workflow.
+
 For a quick physics/reset check without a window:
 
 ```powershell
@@ -111,6 +121,8 @@ python -m pip install -r requirements.txt
 python scripts/launch_sim.py --demo
 ```
 
+To record one manual episode instead, run `python scripts/launch_sim.py --record data/manual_episode.npz` and use the same keyboard controls described above.
+
 For a Linux machine without a graphical session, use `python scripts/launch_sim.py --headless --seconds 2`; the demonstration recorder can also create the dataset without a viewer. On macOS use the same commands in Terminal. ACT training remains in Colab; local checkpoint evaluation is optional and uses the extra LeRobot install above.
 
 ## Common problems
@@ -119,6 +131,7 @@ For a Linux machine without a graphical session, use `python scripts/launch_sim.
 - **`No module named mujoco`:** activate `.venv` in the current terminal, then rerun `python -m pip install -r requirements.txt`.
 - **PowerShell activation is blocked:** use the process-scoped command above; it does not change the machine-wide policy.
 - **MuJoCo window fails to open:** run from a local desktop session, not a remote/headless shell. On Linux the machine needs a working GLFW/OpenGL desktop library; use the headless smoke command when no display is available.
+- **Manual recording refuses to start or save:** choose a new filename because existing NPZ files are never overwritten. During a recording, press **T** to stop and save before pressing **R** to reset.
 - **Colab reports no GPU or runs out of memory:** enable a GPU runtime; for a smaller smoke run set `PROFILE = "short"` and batch size to 2 if needed.
 - **Training finishes but no checkpoint appears:** inspect the last training output cell and rerun the checkpoint search cell. The notebook deliberately stops if it cannot find both config and weights.
 - **Policy action/camera schema error:** use the checkpoint produced by this notebook and keep `observation.images.overhead` unchanged; unrelated robot checkpoints are not compatible.
@@ -127,4 +140,4 @@ For a Linux machine without a graphical session, use `python scripts/launch_sim.
 
 Verified locally: MuJoCo 3.3.7 loads the official Panda MJCF plus scene, advances under position control, opens/closes the gripper, places the cube within 4–6 mm of the target across eight seeded episodes, resets the robot/cube/gripper, and exports the bundled five-episode archive with consistent dimensions and 10 Hz timing. The headless image fallback was also shape-checked.
 
-Not verified here: opening the native viewer on Windows/macOS/Linux desktops (this host has no display), converting the archive with LeRobot, running Colab training, and loading a trained checkpoint. No checkpoint is bundled; run the notebook to create one.
+Not verified here: opening the native viewer on Windows/macOS/Linux desktops (this host has no display), interactive keyboard recording in the native viewer, converting the archive with LeRobot, running Colab training, and loading a trained checkpoint. The manual recorder’s NPZ schema and 10 Hz sampling logic are smoke-checked locally without a viewer. No checkpoint is bundled; run the notebook to create one.
