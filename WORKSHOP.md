@@ -1,6 +1,6 @@
 # Franka ACT workshop
 
-This repository is a local MuJoCo pick-and-place simulator plus a Google Colab ACT training path. It includes five deterministic, scripted demonstrations so participants can follow the full workflow without teleoperating or hand-recording a dataset.
+This repository is a local MuJoCo pick-and-place simulator plus a Google Colab ACT training path. It includes five quick-start demonstrations and a verified set of 50 randomized scripted demonstrations, so participants can run the training pipeline without manually recording a full dataset.
 
 **Franka checkpoint status:** no compatible trained Franka ACT checkpoint is included. The Colab notebook prepares and trains one; the short profile is a pipeline smoke run, not a useful policy or a claimed training result. For a separate no-training demo with the official pretrained ALOHA Transfer Cube policy, see [`pretrained_act_demo.ipynb`](pretrained_act_demo.ipynb).
 
@@ -54,7 +54,7 @@ python scripts/launch_sim.py --headless --seconds 2
 
 ## 3. Use or create demonstrations
 
-The bundled archive is `data/franka_pickplace_demos.npz` (5 episodes, 490 frames). It contains RGB images `(128, 128, 3)`, 8D joint/gripper states, matching 8D target actions, 10 Hz timestamps, and episode IDs. The gripper coordinate is an open fraction from 0 (closed) to 1 (open). The script uses seeded randomized cube and goal positions and refuses to overwrite an existing file.
+The quick-start archive is `data/franka_pickplace_demos.npz` (5 episodes, 490 frames). The larger training archive is `data/franka_50_episodes.npz` (50 episodes, 4,900 frames). Both contain RGB images `(128, 128, 3)`, 8D joint/gripper states, matching 8D target actions, 10 Hz timestamps, and episode IDs. The gripper coordinate is an open fraction from 0 (closed) to 1 (open). The script uses seeded randomized cube and goal positions and refuses to overwrite an existing file.
 
 Create a fresh small archive:
 
@@ -72,18 +72,18 @@ No manual teleoperation is required for the bundled workflow. These are scripted
 
 ## 4. Train ACT in Google Colab
 
-Open [`notebooks/franka_act_colab.ipynb`](notebooks/franka_act_colab.ipynb) in Google Colab. Choose a GPU runtime if available, run the cells in order, and upload `data/franka_pickplace_demos.npz` when prompted. The notebook converts it with the current LeRobot v3 writer, inspects features/statistics, and runs `lerobot-train` with ACT.
+Open [`notebooks/franka_act_colab.ipynb`](notebooks/franka_act_colab.ipynb) in Google Colab and choose an NVIDIA GPU runtime (A100 or L4 if offered). By default it fetches the 50-episode archive, verifies/converts it with the existing LeRobot v3 pipeline, benchmarks the first 100 steps, estimates a safe training duration with an 8-minute evaluation/download reserve, and saves intermediate checkpoints every 500 steps. It uses a compact ACT transformer while preserving the 128×128 image input. Set `USE_MANUAL_DATA_UPLOAD = True` in the dataset cell to upload a manual archive instead.
 
 The notebook has two profiles:
 
 - `short`: 200 steps, batch size 4. Use this to demonstrate conversion and checkpoint creation.
 - `recommended`: 20,000 steps, batch size 16. Use this with at least 50 varied demonstrations and enough Colab GPU time; it is not expected to finish instantly.
 
-The notebook downloads `franka_act_checkpoint.zip`. Unpack it so `config.json` is directly inside `outputs/colab_checkpoint/`. In PowerShell:
+After randomized evaluation, the notebook downloads `franka_act_best_checkpoint.zip`. Unpack it so `config.json` is directly inside `outputs/colab_checkpoint/`. In PowerShell:
 
 ```powershell
 New-Item -ItemType Directory -Force outputs\colab_checkpoint
-Expand-Archive -Force "$HOME\Downloads\franka_act_checkpoint.zip" outputs\colab_checkpoint
+Expand-Archive -Force "$HOME\Downloads\franka_act_best_checkpoint.zip" outputs\colab_checkpoint
 Get-ChildItem outputs\colab_checkpoint -Filter config.json
 ```
 
@@ -95,10 +95,10 @@ ACT inference needs PyTorch and LeRobot in addition to the simulator dependencie
 python -m pip install "lerobot==0.7.0"
 ```
 
-Then run one local episode:
+Then evaluate three previously unseen randomized starts and write rollout videos/metrics:
 
 ```powershell
-python scripts/evaluate_policy.py --checkpoint outputs/colab_checkpoint
+python scripts/evaluate_policy.py --checkpoint outputs/colab_checkpoint --episodes 3 --steps 220 --randomize --seed 20000 --video-dir outputs/eval-videos --metrics-json outputs/eval-metrics.json
 ```
 
 To run without a viewer window:
@@ -132,12 +132,12 @@ For a Linux machine without a graphical session, use `python scripts/launch_sim.
 - **PowerShell activation is blocked:** use the process-scoped command above; it does not change the machine-wide policy.
 - **MuJoCo window fails to open:** run from a local desktop session, not a remote/headless shell. On Linux the machine needs a working GLFW/OpenGL desktop library; use the headless smoke command when no display is available.
 - **Manual recording refuses to start or save:** choose a new filename because existing NPZ files are never overwritten. During a recording, press **T** to stop and save before pressing **R** to reset.
-- **Colab reports no GPU or runs out of memory:** enable a GPU runtime; for a smaller smoke run set `PROFILE = "short"` and batch size to 2 if needed.
+- **Colab reports no GPU or runs out of memory:** enable a GPU runtime. The urgent notebook picks batch size from available GPU memory and uses mixed precision where supported; if allocation still fails, lower `batch_size` in the benchmark cell and rerun from that cell.
 - **Training finishes but no checkpoint appears:** inspect the last training output cell and rerun the checkpoint search cell. The notebook deliberately stops if it cannot find both config and weights.
 - **Policy action/camera schema error:** use the checkpoint produced by this notebook and keep `observation.images.overhead` unchanged; unrelated robot checkpoints are not compatible.
 
 ## Verified and unverified
 
-Verified locally: MuJoCo 3.3.7 loads the official Panda MJCF plus scene, advances under position control, opens/closes the gripper, places the cube within 4–6 mm of the target across eight seeded episodes, resets the robot/cube/gripper, and exports the bundled five-episode archive with consistent dimensions and 10 Hz timing. The headless image fallback was also shape-checked.
+Verified locally: MuJoCo 3.3.7 loads the official Panda MJCF plus scene, advances under position control, opens/closes the gripper, places the cube within 4–6 mm of the target across eight seeded episodes, resets the robot/cube/gripper, and exports the bundled five-episode archive with consistent dimensions and 10 Hz timing. The new 50-episode archive has 4,900 frames, exact replay agreement for state/action/timestamps, and all 50 scripted placements finish within 7 mm of target; sampled RGB images were shape/contrast checked and visually inspected.
 
-Not verified here: opening the native viewer on Windows/macOS/Linux desktops (this host has no display), interactive keyboard recording in the native viewer, converting the archive with LeRobot, running Colab training, and loading a trained checkpoint. The manual recorder’s NPZ schema and 10 Hz sampling logic are smoke-checked locally without a viewer. No checkpoint is bundled; run the notebook to create one.
+Not verified here: opening the native viewer on Windows/macOS/Linux desktops (this host has no display), interactive keyboard recording in the native viewer, converting the archive with LeRobot, running Colab training, and loading/evaluating a trained checkpoint. The urgent Colab notebook must be launched through the normal Colab UI; this workspace has no authorized Colab runtime connection. No checkpoint is bundled; run the notebook to create and evaluate one.

@@ -26,6 +26,7 @@ outputs/
 data/*
 !data/.gitkeep
 !data/franka_pickplace_demos.npz
+!data/franka_50_episodes.npz
 
 # Runtime MuJoCo files and vendored upstream Git metadata
 third_party/mujoco_menagerie/.git/

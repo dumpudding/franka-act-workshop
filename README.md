@@ -1,6 +1,6 @@
 # Franka ACT Workshop
 
-A beginner-friendly imitation-learning workshop with a local Franka Panda pick-and-place simulation, a small scripted demonstration dataset, and Google Colab notebooks for ACT.
+A beginner-friendly imitation-learning workshop with a local Franka Panda pick-and-place simulation, scripted demonstration datasets, and Google Colab notebooks for ACT.
 
 ## Start here
 
@@ -9,7 +9,7 @@ Read [WORKSHOP.md](WORKSHOP.md) for Windows PowerShell setup, Linux/macOS altern
 The repository includes:
 
 - A MuJoCo Franka Panda pick-and-place simulation and controls.
-- Five scripted demonstrations in `data/franka_pickplace_demos.npz`.
+- Five quick-start demonstrations in `data/franka_pickplace_demos.npz` and 50 training demonstrations in `data/franka_50_episodes.npz`.
 - [Franka ACT training notebook](notebooks/franka_act_colab.ipynb), which trains in Colab.
 - [Pretrained ALOHA ACT evaluation notebook](pretrained_act_demo.ipynb), a separate no-training example for `AlohaTransferCube-v0`.
 - The Franka model and mesh assets from MuJoCo Menagerie; attribution and license details are in [THIRD_PARTY.md](THIRD_PARTY.md).

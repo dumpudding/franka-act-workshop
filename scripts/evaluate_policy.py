@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from pathlib import Path
 import sys
 import time
@@ -14,9 +15,26 @@ sys.path.insert(0, str(ROOT / "src"))
 import glfw
 import mujoco.viewer
 import numpy as np
-import torch
 
-from workshop.env import PandaPickPlace
+from workshop.env import FPS, PandaPickPlace
+
+
+def save_video(frames: list[np.ndarray], path: Path) -> None:
+    """Encode 10 Hz RGB observation frames as an MP4 using PyAV."""
+    import av
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with av.open(str(path), mode="w") as container:
+        stream = container.add_stream("libx264", rate=FPS)
+        stream.width = int(frames[0].shape[1])
+        stream.height = int(frames[0].shape[0])
+        stream.pix_fmt = "yuv420p"
+        for image in frames:
+            video_frame = av.VideoFrame.from_ndarray(image, format="rgb24")
+            for packet in stream.encode(video_frame):
+                container.mux(packet)
+        for packet in stream.encode():
+            container.mux(packet)
 
 
 def main() -> None:
@@ -25,11 +43,18 @@ def main() -> None:
     parser.add_argument("--episodes", type=int, default=1)
     parser.add_argument("--steps", type=int, default=220, help="maximum policy actions in each episode")
     parser.add_argument("--headless", action="store_true", help="run physics without opening the viewer")
+    parser.add_argument("--randomize", action="store_true", help="sample unseen cube and goal positions for each episode")
+    parser.add_argument("--seed", type=int, default=1000, help="base seed for randomized evaluation starts")
+    parser.add_argument("--video-dir", type=Path, help="optional directory for one MP4 rollout video per episode (requires PyAV)")
+    parser.add_argument("--metrics-json", type=Path, help="optional path for per-episode distance and success metrics")
     args = parser.parse_args()
+    if args.episodes < 1 or args.steps < 1:
+        parser.error("--episodes and --steps must be at least 1")
     checkpoint = args.checkpoint.expanduser().resolve()
     if not checkpoint.is_dir() or not (checkpoint / "config.json").exists():
         raise SystemExit(f"No LeRobot checkpoint config.json found in {checkpoint}. Unzip the Colab checkpoint first.")
 
+    import torch
     from lerobot.policies.act import ACTPolicy
     from lerobot.policies.factory import make_pre_post_processors
 
@@ -48,13 +73,26 @@ def main() -> None:
         raise SystemExit("Checkpoint action width does not match this workshop scene (expected 8).")
 
     env = PandaPickPlace(render_images=True)
+    results = []
     try:
-        def rollout(viewer=None):
-            env.reset()
+        def rollout(episode_index: int, viewer=None):
+            seed = args.seed + episode_index
+            if args.randomize:
+                rng = np.random.default_rng(seed)
+                cube_xy = (float(rng.uniform(0.39, 0.47)), float(rng.uniform(-0.20, -0.12)))
+                goal_xy = (float(rng.uniform(0.39, 0.47)), float(rng.uniform(0.12, 0.20)))
+                env.reset(cube_xy=cube_xy, goal_xy=goal_xy)
+            else:
+                env.reset()
             policy.reset()
+            cube_start = env.cube_xyz.copy()
+            goal_xy = env.goal_xy.copy()
             distance = float("nan")
+            frames = [] if args.video_dir is not None else None
             for step in range(args.steps):
                 observation = env.observation()
+                if frames is not None:
+                    frames.append(observation["observation.images.overhead"])
                 with torch.inference_mode():
                     batch = preprocessor(observation)
                     action = postprocessor(policy.select_action(batch))
@@ -71,17 +109,48 @@ def main() -> None:
                     time.sleep(0.05)
                 if env.cube_xyz[2] < 0.0:
                     break
-            print(f"episode: final cube={np.round(env.cube_xyz, 3).tolist()}, target distance={distance:.3f} m")
+            final_cube = env.cube_xyz.copy()
+            distance = float(np.linalg.norm(final_cube[:2] - goal_xy))
+            success = bool(distance <= 0.05 and abs(float(final_cube[2]) - 0.026) <= 0.04)
+            video_path = None
+            if frames:
+                candidate_video = args.video_dir / f"episode_{episode_index + 1:02d}_seed_{seed}.mp4"
+                try:
+                    save_video(frames, candidate_video)
+                    video_path = candidate_video
+                except Exception as exc:
+                    print(f"Could not encode rollout video ({exc}); keeping the evaluation metrics.")
+                    candidate_video.unlink(missing_ok=True)
+            result = {
+                "episode": episode_index + 1,
+                "seed": seed,
+                "randomized": bool(args.randomize),
+                "cube_start_xyz": cube_start.tolist(),
+                "goal_xy": goal_xy.tolist(),
+                "final_cube_xyz": final_cube.tolist(),
+                "target_distance_m": distance,
+                "success": success,
+                "video": str(video_path) if video_path is not None else None,
+            }
+            results.append(result)
+            print(json.dumps(result))
 
         if args.headless:
-            for _ in range(args.episodes):
-                rollout()
+            for episode_index in range(args.episodes):
+                rollout(episode_index)
         else:
             with mujoco.viewer.launch_passive(env.model, env.data, key_callback=lambda key: None) as viewer:
-                for _ in range(args.episodes):
-                    rollout(viewer)
+                for episode_index in range(args.episodes):
+                    rollout(episode_index, viewer)
     finally:
         env.close()
+
+    if args.metrics_json is not None:
+        args.metrics_json = args.metrics_json.expanduser().resolve()
+        args.metrics_json.parent.mkdir(parents=True, exist_ok=True)
+        args.metrics_json.write_text(json.dumps(results, indent=2), encoding="utf-8")
+        successes = sum(result["success"] for result in results)
+        print(f"Success: {successes}/{len(results)}; metrics: {args.metrics_json}")
 
 
 if __name__ == "__main__":
