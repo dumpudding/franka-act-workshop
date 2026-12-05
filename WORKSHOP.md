@@ -95,7 +95,7 @@ ACT inference needs PyTorch and LeRobot in addition to the simulator dependencie
 python -m pip install "lerobot==0.7.0"
 ```
 
-Then evaluate three previously unseen randomized starts and write rollout videos/metrics:
+Then evaluate three previously unseen randomized starts and write rollout videos/metrics. The evaluator converts camera frames to LeRobot’s expected float32, channel-first `[0, 1]` representation before normalization; headless Colab evaluation selects EGL rendering when available:
 
 ```powershell
 python scripts/evaluate_policy.py --checkpoint outputs/colab_checkpoint --episodes 3 --steps 220 --randomize --seed 20000 --video-dir outputs/eval-videos --metrics-json outputs/eval-metrics.json

@@ -12,11 +12,27 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-import glfw
-import mujoco.viewer
 import numpy as np
 
 from workshop.env import FPS, PandaPickPlace
+
+IMAGE_OBSERVATION_KEY = "observation.images.overhead"
+STATE_OBSERVATION_KEY = "observation.state"
+
+
+def prepare_policy_observation(observation: dict[str, np.ndarray]) -> dict[str, np.ndarray]:
+    """Match LeRobot's training image representation: float32 CHW in [0, 1]."""
+    prepared = dict(observation)
+    image = np.asarray(observation[IMAGE_OBSERVATION_KEY])
+    if image.dtype != np.uint8 or image.ndim != 3 or image.shape[-1] != 3:
+        raise ValueError(f"Expected an HWC uint8 RGB camera frame, got {image.shape} {image.dtype}")
+    prepared[IMAGE_OBSERVATION_KEY] = np.ascontiguousarray(
+        np.moveaxis(image, -1, 0).astype(np.float32) / 255.0
+    )
+    prepared[STATE_OBSERVATION_KEY] = np.asarray(
+        observation[STATE_OBSERVATION_KEY], dtype=np.float32
+    ).copy()
+    return prepared
 
 
 def save_video(frames: list[np.ndarray], path: Path) -> None:
@@ -92,9 +108,9 @@ def main() -> None:
             for step in range(args.steps):
                 observation = env.observation()
                 if frames is not None:
-                    frames.append(observation["observation.images.overhead"])
+                    frames.append(observation[IMAGE_OBSERVATION_KEY])
                 with torch.inference_mode():
-                    batch = preprocessor(observation)
+                    batch = preprocessor(prepare_policy_observation(observation))
                     action = postprocessor(policy.select_action(batch))
                 action = action.detach().cpu().numpy().reshape(-1)
                 if action.shape != (8,) or not np.all(np.isfinite(action)):
@@ -139,6 +155,8 @@ def main() -> None:
             for episode_index in range(args.episodes):
                 rollout(episode_index)
         else:
+            import mujoco.viewer
+
             with mujoco.viewer.launch_passive(env.model, env.data, key_callback=lambda key: None) as viewer:
                 for episode_index in range(args.episodes):
                     rollout(episode_index, viewer)
